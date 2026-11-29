@@ -47,6 +47,11 @@ C = {
     "violet":        "#a78bfa",
 }
 
+# the colour theme picked in any PimpMySteam app (shared file), applied before anything reads C
+CLASSIC_C = (C["accent"], C["bg"])               # this app's own colours, for the "Classic" tile
+from app.ui import palette_presets as _palette     # noqa: E402
+THEMED = _palette.apply_saved(C)
+
 SP = {"xs": 4, "sm": 6, "md": 10, "lg": 14, "xl": 20}
 R  = {"sm": 2, "md": 3, "lg": 4}
 FONT = "Courier New"

@@ -277,6 +277,19 @@ class MainWindow(QMainWindow):
         if apply and hasattr(self, 'editor_panel'):
             self.editor_panel._refresh_layer_list()
 
+    def _show_theme(self):
+        """The colour theme shared by the PimpMySteam apps (applies after a restart)."""
+        from PySide6.QtWidgets import QDialog, QVBoxLayout
+        from app.ui import theme as _theme
+        from app.ui.theme_picker import ThemePicker
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Theme")
+        dlg.setMinimumWidth(620)
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(SP["xl"], SP["xl"], SP["xl"], SP["xl"])
+        lay.addWidget(ThemePicker("en", _theme.CLASSIC_C))
+        dlg.exec()
+
     def _build_menu(self):
         menubar = self.menuBar()
 
@@ -360,6 +373,11 @@ class MainWindow(QMainWindow):
              tip="A zip made by Export (or a Drive backup zip) → back into Steam", icon="hard-drive-upload")
         _act(cloud_menu, "Import Artwork from Folder…", lambda: self._import_artwork_pack("folder"),
              tip="A copied grid folder, librarycache folder, or a folder holding both", icon="folder-open")
+
+        # ── VIEW ──────────────────────────────────────────────────────────
+        view_menu = menubar.addMenu("View")
+        _act(view_menu, "Theme…", self._show_theme, tip="Colours shared with Steam Shelf and Steam Curator",
+             icon="palette")
 
         # ── HELP ──────────────────────────────────────────────────────────
         help_menu = menubar.addMenu("Help")
