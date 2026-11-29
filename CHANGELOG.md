@@ -4,6 +4,16 @@ All notable changes to Steam Grunge Editor are documented here.
 
 ---
 
+## [4.1.1] — 2026-11-29
+
+- **View → Theme…**: colour themes, with 15 presets (Violet Night, Cyberpunk,
+  Forest, Ocean, Sakura, Noir, Daylight, Paper…) or your own accent and
+  background, with a preview. Shared with Steam Shelf and Steam Curator: pick it
+  once, all three change (after a restart; there's a button for it).
+- MIT license; TRADEMARKS.md (the PimpMySteam names and logos are not covered).
+
+---
+
 ## [4.1.0] — 2026-11-03
 
 Linux, any distro: `curl -fsSL https://raw.githubusercontent.com/Huzzama/Steam-Grunge/main/install.sh | sh`
