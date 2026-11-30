@@ -287,7 +287,7 @@ class MainWindow(QMainWindow):
         dlg.setMinimumWidth(620)
         lay = QVBoxLayout(dlg)
         lay.setContentsMargins(SP["xl"], SP["xl"], SP["xl"], SP["xl"])
-        lay.addWidget(ThemePicker("en", _theme.CLASSIC_C))
+        lay.addWidget(ThemePicker("en", _theme.CLASSIC_C, skeleton="grunge"))
         dlg.exec()
 
     def _build_menu(self):
@@ -802,7 +802,7 @@ class MainWindow(QMainWindow):
         class _Bridge(QObject):
             result = Signal(bool, object)
 
-        bridge = _Bridge()
+        bridge = _Bridge(self)   # parented: see _Sig below
 
         def _verify():
             token = token_edit.text().strip()
@@ -924,7 +924,7 @@ class MainWindow(QMainWindow):
             progress = Signal(str)
             finished = Signal(bool, str)
 
-        sig = _Sig()
+        sig = _Sig(self)   # parented: an unparented one dies in the worker thread → SIGSEGV
         sig.progress.connect(status_lbl.setText)
 
         def _on_finished(ok, msg):
@@ -937,6 +937,7 @@ class MainWindow(QMainWindow):
             close_btn.setEnabled(True)
             self._notify(f"[Drive] {msg.splitlines()[0]}", "success" if ok else "error")
         sig.finished.connect(_on_finished)
+        sig.finished.connect(sig.deleteLater)
 
         def _work():
             try:
@@ -974,8 +975,9 @@ class MainWindow(QMainWindow):
         class _Sig(QObject):
             status = Signal(str)
 
-        sig = _Sig()
+        sig = _Sig(self)   # parented: an unparented one dies in the worker thread → SIGSEGV
         sig.status.connect(self._status_label.setText)
+        sig.status.connect(sig.deleteLater)
 
         def _run():
             try:
@@ -1015,7 +1017,7 @@ class MainWindow(QMainWindow):
 
         class _Sig(QObject):
             done = Signal(bool, str, list)
-        sig = _Sig()
+        sig = _Sig(self)   # parented: an unparented one dies in the worker thread → SIGSEGV
 
         def _show(ok: bool, text: str, backups: list):
             state_lbl.setText(text)
@@ -1033,6 +1035,7 @@ class MainWindow(QMainWindow):
                 rows.setColumnStretch(2, 1)
                 rows_w.setVisible(True)
         sig.done.connect(_show)
+        sig.done.connect(sig.deleteLater)
 
         def _run():
             try:
@@ -1089,12 +1092,13 @@ class MainWindow(QMainWindow):
 
         class _Sig(QObject):
             sizes = Signal(int, int, int, int)
-        sig = _Sig()
+        sig = _Sig(self)   # parented: an unparented one dies in the worker thread → SIGSEGV
 
         def _show_sizes(gn, gb, cn, cb):
             grid_cb.setText(f"Custom artwork  —  userdata/<id>/config/grid  ({gn} files, {gb / 1024 / 1024:.1f} MB)")
             cache_cb.setText(f"Steam library cache  —  appcache/librarycache  ({cn} files, {cb / 1024 / 1024:.0f} MB)")
         sig.sizes.connect(_show_sizes)
+        sig.sizes.connect(sig.deleteLater)
         threading.Thread(target=lambda: sig.sizes.emit(*ap.folder_stats(grid), *ap.folder_stats(cache)),
                          daemon=True).start()
 
@@ -1210,7 +1214,7 @@ class MainWindow(QMainWindow):
         class _Sig(QObject):
             progress = Signal(str)
             finished = Signal(bool, str)
-        sig = _Sig()
+        sig = _Sig(self)   # parented: an unparented one dies in the worker thread → SIGSEGV
         sig.progress.connect(status_lbl.setText)
 
         def _on_finished(ok, msg):
@@ -1225,6 +1229,7 @@ class MainWindow(QMainWindow):
                 restart_btn.setEnabled(True)
             self._notify(f"[{title}] {msg.splitlines()[0]}", "success" if ok else "error")
         sig.finished.connect(_on_finished)
+        sig.finished.connect(sig.deleteLater)
 
         def _thread():
             try:
@@ -1460,20 +1465,27 @@ class MainWindow(QMainWindow):
             sk_verify_btn.set_loading(True)
             _sk_set("Verifying…", "accent", "loader-circle", C["accent"])
 
-            def _done(ok, user):
-                def _upd():
-                    sk_verify_btn.set_loading(False)
-                    if ok and user:
-                        username = user.get("username", "Connected")
-                        if save_token(token):
-                            _sk_set(f"Connected as {username}", "green", "circle-check", C["green"])
-                        else:
-                            _sk_set("Valid token but could not save it (check write permissions in data folder)",
-                                    "red", "circle-x", C["red"])
+            class _VSig(QObject):
+                result = Signal(bool, object)
+            vsig = _VSig(self)          # parented, lives on the GUI thread
+
+            def _upd(ok, user):
+                sk_verify_btn.set_loading(False)
+                if ok and user:
+                    username = user.get("username", "Connected")
+                    if save_token(token):
+                        _sk_set(f"Connected as {username}", "green", "circle-check", C["green"])
                     else:
-                        _sk_set("Invalid token — generate one at pimpmysteam.com", "red", "circle-x", C["red"])
-                # Runs in the verify thread — hand the update to the GUI thread
-                QTimer.singleShot(0, dlg, _upd)
+                        _sk_set("Valid token but could not save it (check write permissions in data folder)",
+                                "red", "circle-x", C["red"])
+                else:
+                    _sk_set("Invalid token — generate one at pimpmysteam.com", "red", "circle-x", C["red"])
+            vsig.result.connect(_upd)
+            vsig.result.connect(vsig.deleteLater)
+
+            # _done runs in the verify thread; the signal hands the result to the GUI thread
+            def _done(ok, user):
+                vsig.result.emit(ok, user)
 
             verify_async(token, _done)
 
@@ -1934,8 +1946,9 @@ class MainWindow(QMainWindow):
 
         class _Sig(QObject):
             done = Signal(object)
-        sig = _Sig()
+        sig = _Sig(self)   # parented: an unparented one dies in the worker thread → SIGSEGV
         sig.done.connect(lambda r: self._on_update_check(r, manual))
+        sig.done.connect(sig.deleteLater)
         threading.Thread(target=lambda: sig.done.emit(check_latest(APP_VERSION)), daemon=True).start()
 
     def _on_update_check(self, r: dict, manual: bool):

@@ -91,6 +91,23 @@ def _self_test() -> int:
     return 1 if problems else 0
 
 
+_crash_file = None
+
+
+def _crash_log():
+    """A hard crash (SIGSEGV in Qt) leaves the Python stack of every thread in
+    <data>/crash.log, so a crash report can say where it happened."""
+    global _crash_file
+    try:
+        import faulthandler
+        from app.config import DATA_DIR
+        os.makedirs(DATA_DIR, exist_ok=True)
+        _crash_file = open(os.path.join(DATA_DIR, "crash.log"), "a", encoding="utf-8")
+        faulthandler.enable(file=_crash_file, all_threads=True)
+    except Exception:
+        pass
+
+
 def main():
     if "--version" in sys.argv:
         print(_app_version())
@@ -98,6 +115,7 @@ def main():
     if "--self-test" in sys.argv:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         sys.exit(_self_test())
+    _crash_log()
     app = QApplication(sys.argv)
     app.setApplicationName("Steam Grunge Editor")
     app.setOrganizationName("GrungeStudio")
@@ -138,8 +156,14 @@ def main():
 
     # Drive backup/restore is an explicit user action (Backup menu) —
     # nothing is downloaded on startup or uploaded on exit.
-    sys.exit(app.exec())
+    code = app.exec()
+    # Leave without Python's interpreter teardown: it destroys Qt objects in no particular
+    # order while daemon threads (thumbnails, update check) may still hold some, which ends in
+    # a SIGSEGV at exit. Everything worth keeping was saved by closeEvent / aboutToQuit.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
 
 
 if __name__ == "__main__":
-    main()
+    main()
